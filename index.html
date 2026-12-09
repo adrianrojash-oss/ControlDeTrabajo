@@ -113,7 +113,9 @@ dialog.zoom p{text-align:center;margin-top:.6rem;font-size:.75rem}
 #toast.show{transform:translate(-50%,0);opacity:1}#toast i{width:8px;height:8px;border-radius:50%;background:var(--c,#10b981)}
 @media print{.print-only{display:block}.no-print,.top{display:none!important}:root{--bg:#fff;--card:#fff;--deep:#fff;--line:#ccc;--tx:#000;--mut:#444}body{background:#fff}.card,.it{box-shadow:none;background:#fff!important;break-inside:avoid}.list{max-height:none}.money{color:#000}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+main,header.top{transition:opacity .18s}html.boot main,html.boot header.top{opacity:0}
 </style>
+<script>document.documentElement.classList.add('boot');setTimeout(()=>document.documentElement.classList.remove('boot'),2500)</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -493,7 +495,9 @@ async function sbSync(){if(sbLock)return sbLock;let e0;sbLock=(async()=>{try{
   if(!row){await sbPushData(L);baseSave(L);return}
   const B=await baseLoad();const R=row.data||{};
   const M=mergeAll(L,B,{work:R.work||{},pays:R.pays||[],cfg:R.cfg||cfg});
-  const chL=J(M)!==J(L),chR=J(M)!==J({work:R.work||{},pays:R.pays||[],cfg:R.cfg||cfg});
+  const srt=a=>[...(a||[])].sort((x,y)=>String(x.paidAt||'').localeCompare(String(y.paidAt||''))||String(x.id).localeCompare(String(y.id)));
+  const nz=d=>J({work:d.work,pays:srt(d.pays),cfg:d.cfg});
+  const chL=nz(M)!==nz(L),chR=nz(M)!==nz({work:R.work||{},pays:R.pays||[],cfg:R.cfg||cfg});
   if(chL){applyData(M);clearTimeout(sbT);sbEdits=e0;toast('Actualizado desde la nube')}
   if(chR)await sbPushData(M);else{sb.sync=row.updated_at;sbSave()}
   baseSave(JSON.parse(J(M)));sbPending=false;cloudPaint()
@@ -563,7 +567,7 @@ document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=ic(e.dataset.i));
       try{const v=JSON.parse(s);await idbPut(k,v);mem.set(k,v);localStorage.removeItem(k)}catch{}}
     navigator.storage?.persist?.();
   }catch{idb=null}
-  load();Object.assign(sb,rd(SB,{}));if(!sb.url)sb.url=SB_URL;if(!sb.anon)sb.anon=SB_KEY;sb.on=true;sb.auto=true;sb.url=SB_URL;sb.anon=SB_KEY;delete sb.at;delete sb.rt;delete sb.uid;sbSave();render();
+  load();Object.assign(sb,rd(SB,{}));if(!sb.url)sb.url=SB_URL;if(!sb.anon)sb.anon=SB_KEY;sb.on=true;sb.auto=true;sb.url=SB_URL;sb.anon=SB_KEY;delete sb.at;delete sb.rt;delete sb.uid;sbSave();render();document.documentElement.classList.remove('boot');
   if(sbOn())sbSync();
   const live=async()=>{if(document.visibilityState!=='visible'||!sbOn()||sbBusy()||sbLock)return;
     try{const r=await sbFetch('/rest/v1/dias_trabajados?select=updated_at&id=eq.'+ROW),j=await r.json();
