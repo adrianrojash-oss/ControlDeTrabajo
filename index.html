@@ -453,7 +453,7 @@ function applyData(o){work={};for(const d in o.work)work[d]=norm(o.work[d]);pays
 const SB='latam_supabase_v1';const SB_URL='https://svwppyiycxihbhmgbfdu.supabase.co',SB_KEY='sb_publishable_RYs39Z9d5r5CGneufDl8hg_xwWZGQ6K';let sb={url:SB_URL,anon:SB_KEY,auto:true,on:true,sync:null},sbT;
 const sbOn=()=>!!(sb.url&&sb.anon&&sb.on);const ROW='principal';
 const sbSave=()=>{try{localStorage.setItem(SB,JSON.stringify(sb))}catch{}};
-function queue(){if(sb.auto&&sbOn()){clearTimeout(sbT);sbPending=true;sbT=setTimeout(()=>sbSync(),1500)}}
+function queue(){if(sb.auto&&sbOn()){clearTimeout(sbT);sbPending=true;sbEdits++;sbT=setTimeout(()=>sbSync(),400)}}
 async function sbFetch(path,opt={}){
   const h={apikey:sb.anon,'Content-Type':'application/json',...(opt.headers||{})};
   if(!sb.anon.startsWith('sb_'))h.Authorization='Bearer '+sb.anon;
@@ -473,7 +473,7 @@ async function sbPush(silent){
 async function sbGet(){const r=await sbFetch('/rest/v1/dias_trabajados?select=data,updated_at&id=eq.'+ROW),j=await r.json();if(!r.ok)throw new Error(j.message||r.status);return j[0]}
 let sbPending=false;const sbBusy=()=>sbPending;
 /* ---------- sincronización con fusión (3 vías): junta cambios de ambos lados ---------- */
-const BASEK='latam_sb_base_v1';let sbBase=null,sbLock=null;
+const BASEK='latam_sb_base_v1';let sbBase=null,sbLock=null,sbEdits=0;
 const canon=v=>Array.isArray(v)?v.map(canon):(v&&typeof v==='object')?Object.keys(v).sort().reduce((o,k)=>(o[k]=canon(v[k]),o),{}):v;
 const J=v=>v===undefined?undefined:JSON.stringify(canon(v));
 async function baseLoad(){if(sbBase)return sbBase;try{if(idb){const t=await new Promise(ok=>{const q=idb.transaction('kv').objectStore('kv').get(BASEK);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)});if(t)return sbBase=t}const s=localStorage.getItem(BASEK);if(s)return sbBase=JSON.parse(s)}catch{}return null}
@@ -488,16 +488,16 @@ function mergeAll(L,B,R){B=B||{work:{},pays:[],cfg:R.cfg||{}};
   const pm=mergeMap(byId(L.pays),byId(B.pays),byId(R.pays));
   const pays=Object.values(pm).sort((a,b)=>String(a.paidAt||'').localeCompare(String(b.paidAt||'')));
   const cfg=J(L.cfg)!==J(B.cfg)?L.cfg:R.cfg;return{work,pays,cfg}}
-async function sbSync(){if(sbLock)return sbLock;sbLock=(async()=>{try{
-  clearTimeout(sbT);const row=await sbGet();const L={work,pays,cfg};
+async function sbSync(){if(sbLock)return sbLock;let e0;sbLock=(async()=>{try{
+  clearTimeout(sbT);const row=await sbGet();e0=sbEdits;const L={work,pays,cfg};
   if(!row){await sbPushData(L);baseSave(L);return}
   const B=await baseLoad();const R=row.data||{};
   const M=mergeAll(L,B,{work:R.work||{},pays:R.pays||[],cfg:R.cfg||cfg});
   const chL=J(M)!==J(L),chR=J(M)!==J({work:R.work||{},pays:R.pays||[],cfg:R.cfg||cfg});
-  if(chL){applyData(M);clearTimeout(sbT);toast('Actualizado desde la nube')}
+  if(chL){applyData(M);clearTimeout(sbT);sbEdits=e0;toast('Actualizado desde la nube')}
   if(chR)await sbPushData(M);else{sb.sync=row.updated_at;sbSave()}
   baseSave(JSON.parse(J(M)));sbPending=false;cloudPaint()
-}catch(e){}finally{sbLock=null}})();return sbLock}
+}catch(e){setTimeout(sbSync,3000)}finally{sbLock=null;if(e0!==undefined&&sbEdits!==e0){sbPending=true;setTimeout(sbSync,300)}}})();return sbLock}
 async function sbPushData(d){const at=new Date().toISOString();
   const r=await sbFetch('/rest/v1/dias_trabajados?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id:ROW,data:d,updated_at:at})});
   if(!r.ok)throw new Error(r.status);sb.sync=at;sbSave()}
@@ -565,8 +565,10 @@ document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=ic(e.dataset.i));
   }catch{idb=null}
   load();Object.assign(sb,rd(SB,{}));if(!sb.url)sb.url=SB_URL;if(!sb.anon)sb.anon=SB_KEY;sb.on=true;sb.auto=true;sb.url=SB_URL;sb.anon=SB_KEY;delete sb.at;delete sb.rt;delete sb.uid;sbSave();render();
   if(sbOn())sbSync();
-  const live=()=>{if(document.visibilityState==='visible'&&sbOn()&&!sbBusy())sbSync()};
-  setInterval(live,8000);document.addEventListener('visibilitychange',live);addEventListener('focus',live);
+  const live=async()=>{if(document.visibilityState!=='visible'||!sbOn()||sbBusy()||sbLock)return;
+    try{const r=await sbFetch('/rest/v1/dias_trabajados?select=updated_at&id=eq.'+ROW),j=await r.json();
+      const u=j&&j[0]&&j[0].updated_at;if(!u||!sb.sync||new Date(u).getTime()!==new Date(sb.sync).getTime())sbSync()}catch{}};
+  setInterval(live,2500);document.addEventListener('visibilitychange',live);addEventListener('focus',live);
 })();
 </script>
 <script>
