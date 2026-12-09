@@ -234,8 +234,7 @@ dialog.zoom p{text-align:center;margin-top:.6rem;font-size:.75rem}
   <div id="sb-form">
     <label class="l" for="sb-url">Project URL</label><input id="sb-url" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off" autocapitalize="off">
     <label class="l" for="sb-key">Clave anon / public</label><input id="sb-key" placeholder="eyJ…" autocomplete="off" autocapitalize="off">
-    <div class="two"><div><label class="l" for="sb-mail">Correo</label><input id="sb-mail" type="email" autocomplete="email"></div><div><label class="l" for="sb-pass">Contraseña</label><input id="sb-pass" type="password" autocomplete="current-password"></div></div>
-    <div class="two" style="margin-top:.8rem"><button class="btn" data-act="sb-login">Iniciar sesión</button><button class="btn alt" data-act="sb-signup">Crear cuenta</button></div>
+    <button class="btn" style="margin-top:.8rem" data-act="sb-login">Conectar</button>
   </div>
   <div id="sb-on" hidden>
     <div class="two"><button class="btn" data-act="sb-push"><i data-i="up"></i>Subir</button><button class="btn alt" data-act="sb-pull"><i data-i="down"></i>Descargar</button></div>
@@ -244,15 +243,13 @@ dialog.zoom p{text-align:center;margin-top:.6rem;font-size:.75rem}
   </div>
   <details style="margin-top:1rem"><summary><b style="font-size:.8rem">1ª vez: SQL para crear la tabla</b></summary>
     <pre id="sb-sql" style="margin:.6rem 0;font-size:.68rem;white-space:pre-wrap;color:#cbd5e1;user-select:all">create table if not exists public.dias_trabajados (
-  user_id uuid primary key default auth.uid()
-    references auth.users(id) on delete cascade,
+  id text primary key,
   data jsonb not null,
   updated_at timestamptz not null default now()
 );
 alter table public.dias_trabajados enable row level security;
-create policy "own data" on public.dias_trabajados
-  for all using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);</pre>
+create policy "acceso con clave" on public.dias_trabajados
+  for all to anon, authenticated using (true) with check (true);</pre>
     <button class="btn alt" style="padding:.5rem" data-act="sb-copy">Copiar SQL</button>
     <p class="mut" style="margin-top:.5rem">Pégalo en Supabase → SQL Editor → Run. Usa solo la clave <b>anon</b>, nunca la service_role.</p></details>
 </dialog>
@@ -453,32 +450,27 @@ function applyData(o){work={};for(const d in o.work)work[d]=norm(o.work[d]);pays
   saveWork();wr(PAY,pays);wr(SET,cfg);syncPaid();picked=null;render()}
 
 /* ---------- Supabase (REST, sin librerías) ---------- */
-const SB='latam_supabase_v1';const SB_URL='https://svwppyiycxihbhmgbfdu.supabase.co',SB_KEY='sb_publishable_RYs39Z9d5r5CGneufDl8hg_xwWZGQ6K';let sb={url:SB_URL,anon:SB_KEY,auto:true,at:null,rt:null,uid:null,email:'',sync:null},sbT;
-const sbOn=()=>sb.url&&sb.anon&&sb.at&&sb.uid;
+const SB='latam_supabase_v1';const SB_URL='https://svwppyiycxihbhmgbfdu.supabase.co',SB_KEY='sb_publishable_RYs39Z9d5r5CGneufDl8hg_xwWZGQ6K';let sb={url:SB_URL,anon:SB_KEY,auto:true,on:true,sync:null},sbT;
+const sbOn=()=>!!(sb.url&&sb.anon&&sb.on);const ROW='principal';
 const sbSave=()=>{try{localStorage.setItem(SB,JSON.stringify(sb))}catch{}};
 function queue(){if(sb.auto&&sbOn()){clearTimeout(sbT);sbT=setTimeout(()=>sbPush(true),2500)}}
-async function sbRefresh(){try{const r=await fetch(sb.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:sb.anon,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:sb.rt})});
-  const j=await r.json();if(!r.ok)throw 0;sb.at=j.access_token;sb.rt=j.refresh_token;sbSave();return true}catch{sb.at=null;sbSave();cloudPaint();return false}}
-async function sbFetch(path,opt={},retry=true){
-  const h={apikey:sb.anon,'Content-Type':'application/json',...(opt.headers||{})};if(sb.at&&path.startsWith('/rest'))h.Authorization='Bearer '+sb.at;
-  const r=await fetch(sb.url+path,{...opt,headers:h});
-  if(r.status===401&&retry&&sb.rt&&path.startsWith('/rest')&&await sbRefresh())return sbFetch(path,opt,false);return r}
-async function sbAuth(signup){
-  const url=$('#sb-url').value.trim().replace(/\/+$/,''),anon=$('#sb-key').value.trim(),email=$('#sb-mail').value.trim(),pass=$('#sb-pass').value;
-  if(!/^https:\/\/[^ ]+$/.test(url)||!anon||!email||pass.length<6)return toast('Completa URL, clave, correo y contraseña (6+ caracteres)','#fbbf24');
-  sb={...sb,url,anon,at:null};
-  try{const r=await sbFetch(signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password:pass})}),j=await r.json();
-    if(!r.ok)throw new Error(j.msg||j.error_description||j.message||r.status);
-    if(!j.access_token){sbSave();return toast('Cuenta creada. Confirma tu correo y luego inicia sesión','#fbbf24')}
-    sb={...sb,at:j.access_token,rt:j.refresh_token,uid:j.user.id,email};sbSave();$('#sb-pass').value='';cloudPaint();toast('Conectado a Supabase');sb.auto=true;sbSave();sbGet().then(r=>r?sbPull(true):sbPush(true)).catch(()=>{})}
-  catch(e){sbSave();toast('Supabase: '+e.message,'#fb7185')}}
+async function sbFetch(path,opt={}){
+  const h={apikey:sb.anon,'Content-Type':'application/json',...(opt.headers||{})};
+  if(!sb.anon.startsWith('sb_'))h.Authorization='Bearer '+sb.anon;
+  return fetch(sb.url+path,{...opt,headers:h})}
+async function sbAuth(){
+  const url=$('#sb-url').value.trim().replace(/\/+$/,''),anon=$('#sb-key').value.trim();
+  if(!/^https:\/\/[^ ]+$/.test(url)||!anon)return toast('Completa la URL y la clave','#fbbf24');
+  sb={...sb,url,anon,on:true,auto:true};
+  try{const row=await sbGet();sbSave();cloudPaint();toast('Conectado a Supabase');row?sbPull(true):sbPush(true)}
+  catch(e){sb.on=false;sbSave();cloudPaint();toast('Supabase: '+e.message,'#fb7185')}}
 async function sbPush(silent){
   if(!sbOn())return;const at=new Date().toISOString();
-  try{const r=await sbFetch('/rest/v1/dias_trabajados?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:sb.uid,data:{work,pays,cfg},updated_at:at})});
+  try{const r=await sbFetch('/rest/v1/dias_trabajados?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id:ROW,data:{work,pays,cfg},updated_at:at})});
     if(!r.ok)throw new Error((await r.json().catch(()=>({}))).message||r.status);
     sb.sync=at;sbSave();cloudPaint();if(!silent)toast('Subido a la nube')}
   catch(e){toast('No se pudo subir: '+e.message,'#fb7185')}}
-async function sbGet(){const r=await sbFetch('/rest/v1/dias_trabajados?select=data,updated_at&limit=1'),j=await r.json();if(!r.ok)throw new Error(j.message||r.status);return j[0]}
+async function sbGet(){const r=await sbFetch('/rest/v1/dias_trabajados?select=data,updated_at&id=eq.'+ROW),j=await r.json();if(!r.ok)throw new Error(j.message||r.status);return j[0]}
 async function sbPull(auto){
   try{const row=await sbGet();if(!row)return auto||toast('Aún no hay datos en la nube','#fbbf24');
     if(auto&&!(row.updated_at>(sb.sync||'')))return;
@@ -486,8 +478,8 @@ async function sbPull(auto){
     applyData(row.data);sb.sync=row.updated_at;sbSave();cloudPaint();toast('Datos descargados')}
   catch(e){toast('No se pudo descargar: '+e.message,'#fb7185')}}
 function cloudPaint(){const on=sbOn();$('#sb-form').hidden=on;$('#sb-on').hidden=!on;
-  $('#sb-url').value=sb.url;$('#sb-key').value=sb.anon;$('#sb-mail').value=sb.email;$('#sb-auto').checked=!!sb.auto;
-  $('#sb-state').textContent=on?`Conectado como ${sb.email}${sb.sync?' · última sincronización '+new Date(sb.sync).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'}):''}`:'Sin conectar. Tus datos siguen guardándose en este dispositivo.'}
+  $('#sb-url').value=sb.url;$('#sb-key').value=sb.anon;$('#sb-auto').checked=!!sb.auto;
+  $('#sb-state').textContent=on?`Conectado a Supabase${sb.sync?' · última sincronización '+new Date(sb.sync).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'}):''}`:'Sin conectar. Tus datos siguen guardándose en este dispositivo.'}
 $('#sb-auto').addEventListener('change',e=>{sb.auto=e.target.checked;sbSave();if(sb.auto)sbPush(true)});
 
 $('#imp').addEventListener('change',async ev=>{
@@ -515,8 +507,8 @@ const A={
   now:()=>{const n=new Date();view=new Date(n.getFullYear(),n.getMonth(),1);picked=null;render()},
   'edit-pick':()=>picked&&openDay(picked),
   cloud:()=>{$('#cfg').close();cloudPaint();$('#cloud').showModal()},'close-cloud':()=>$('#cloud').close(),
-  'sb-login':()=>sbAuth(false),'sb-signup':()=>sbAuth(true),'sb-push':()=>sbPush(false),'sb-pull':()=>sbPull(false),
-  'sb-out':()=>{sb={...sb,at:null,rt:null,uid:null,auto:false};sbSave();cloudPaint();toast('Desconectado','#fbbf24')},
+  'sb-login':()=>sbAuth(),'sb-push':()=>sbPush(false),'sb-pull':()=>sbPull(false),
+  'sb-out':()=>{sb={...sb,on:false,auto:false};sbSave();cloudPaint();toast('Desconectado','#fbbf24')},
   'sb-copy':()=>navigator.clipboard?.writeText($('#sb-sql').textContent).then(()=>toast('SQL copiado'),()=>toast('Selecciona el texto y cópialo','#fbbf24')),
   day:t=>{if(swiped){swiped=false;return}const k=t.dataset.k;if(picked===k)return openDay(k);picked=k;calendar();pickStrip()},st:t=>{tSt=t.dataset.v;paintSt()},save:saveDay,'close-sheet':()=>$('#sheet').close(),
   'clear-note':()=>{$('#sh-note').value=''},addph:()=>$('#file').click(),
@@ -540,8 +532,8 @@ document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=ic(e.dataset.i));
       try{const v=JSON.parse(s);await idbPut(k,v);mem.set(k,v);localStorage.removeItem(k)}catch{}}
     navigator.storage?.persist?.();
   }catch{idb=null}
-  load();Object.assign(sb,rd(SB,{}));if(!sb.url)sb.url=SB_URL;if(!sb.anon)sb.anon=SB_KEY;if(!sb.uid)sb.auto=true;render();
-  if(sbOn()&&sb.auto)sbPull(true);
+  load();Object.assign(sb,rd(SB,{}));if(!sb.url)sb.url=SB_URL;if(!sb.anon)sb.anon=SB_KEY;if(sb.on===undefined){sb.on=true;sb.auto=true}delete sb.at;delete sb.rt;delete sb.uid;sbSave();render();
+  if(sbOn())sbGet().then(r=>r?(sb.auto&&sbPull(true)):(sb.auto&&sbPush(true))).catch(()=>{});
 })();
 </script>
 <script>
