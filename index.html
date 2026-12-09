@@ -113,9 +113,31 @@ dialog.zoom p{text-align:center;margin-top:.6rem;font-size:.75rem}
 #toast.show{transform:translate(-50%,0);opacity:1}#toast i{width:8px;height:8px;border-radius:50%;background:var(--c,#10b981)}
 @media print{.print-only{display:block}.no-print,.top{display:none!important}:root{--bg:#fff;--card:#fff;--deep:#fff;--line:#ccc;--tx:#000;--mut:#444}body{background:#fff}.card,.it{box-shadow:none;background:#fff!important;break-inside:avoid}.list{max-height:none}.money{color:#000}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.sdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:.45rem;vertical-align:middle;background:#64748b;transition:background .3s}.sdot.ok{background:#10b981}.sdot.wait{background:#fbbf24;animation:blink 1s infinite}.sdot.err{background:#fb7185}
+@keyframes blink{50%{opacity:.35}}
+.tot{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.8rem}.tot div{background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:.55rem .6rem}.tot small{display:block;font-size:.68rem;color:var(--mut)}.tot b{font-size:1.15rem;font-weight:900}
+.bars{display:grid;grid-template-columns:repeat(6,1fr);gap:.4rem;align-items:end;height:120px}
+.bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:.2rem;font-size:.62rem;color:var(--mut)}
+.bar i{display:block;width:70%;min-height:3px;border-radius:6px 6px 3px 3px;background:linear-gradient(#34d399,#059669)}.bar.cur i{background:linear-gradient(#7dd3fc,#0284c7)}.bar b{font-size:.62rem;color:var(--tx)}
+.sw{display:flex;gap:.6rem;align-items:center;font-size:.85rem;margin-top:.8rem}.sw input{width:20px;height:20px;flex-shrink:0}
+html.light{--bg:#f1f5f9;--card:#ffffff;--deep:#f8fafc;--line:#cbd5e1;--tx:#0f172a;--mut:#475569}
+html.light .top{background:rgba(241,245,249,.92);border-bottom-color:#e2e8f0}
+html.light .hero{background:linear-gradient(135deg,#ffffff,#ecfdf5)}
+html.light .stats div,html.light .st{background:#f8fafc;border-color:#cbd5e1}
+html.light .ib{background:#fff;border-color:#cbd5e1;color:#334155}
+html.light .nav{background:#fff}html.light .nav .ib,html.light .btn.alt,html.light .pill{background:#e2e8f0;color:#0f172a}
+html.light .pill{color:#047857}
+html.light .day,html.light .off{background:#fff;border-color:#cbd5e1;color:#0f172a}
+html.light .day.F,html.light .day.H{color:#fff}
+html.light .it,html.light details,html.light .gh,html.light input,html.light textarea{background:#f8fafc;border-color:#cbd5e1;color:#0f172a}
+html.light li{color:#334155;border-top-color:#e2e8f0}
+html.light .note{color:#78350f;background:#fef3c7}
+html.light #toast{background:#0f172a;color:#fff}
+html.light .tot div{background:#f8fafc}
 main,header.top{transition:opacity .18s}html.boot main,html.boot header.top{opacity:0}
 </style>
-<script>document.documentElement.classList.add('boot');setTimeout(()=>document.documentElement.classList.remove('boot'),2500)</script>
+<script>document.documentElement.classList.add('boot');try{if(localStorage.getItem('latam_light_v1')==='1')document.documentElement.classList.add('light')}catch{}setTimeout(()=>document.documentElement.classList.remove('boot'),2500)</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -139,7 +161,7 @@ main,header.top{transition:opacity .18s}html.boot main,html.boot header.top{opac
 </defs></svg>
 
 <header class="top no-print">
-  <div class="brand"><span class="logo">$</span><div><h1>Mi Trabajo</h1><p class="sub">Jornadas · Fotos</p></div></div>
+  <div class="brand"><span class="logo">$</span><div><h1>Mi Trabajo<i class="sdot" id="sdot" title="Sincronización"></i></h1><p class="sub">Jornadas · Fotos</p></div></div>
   <div class="acts">
     <button class="chip" data-act="today" aria-label="Marcar hoy"><i data-i="zap"></i>Hoy</button>
     <button class="ib" data-act="share-wa" aria-label="Compartir por WhatsApp" title="Compartir por WhatsApp"><i data-i="share"></i></button>
@@ -175,6 +197,12 @@ main,header.top{transition:opacity .18s}html.boot main,html.boot header.top{opac
   <div class="pick no-print" id="pick"></div>
   <div class="legend no-print" id="legend"></div>
 
+  <section class="card no-print" id="chart">
+    <div class="tot"><div><small id="t-ml">Este mes</small><b id="t-m">$0</b><small id="t-md"></small></div><div><small>Por cobrar (período)</small><b id="t-p" style="color:var(--em)">$0</b><small id="t-pd"></small></div></div>
+    <div class="mut" style="margin-bottom:.4rem">Días trabajados · últimos 6 meses</div>
+    <div class="bars" id="bars"></div>
+  </section>
+
   <section class="card no-print pay">
     <div><b>Período actual</b><p class="mut" id="p-label"></p></div>
     <button class="btn" data-act="pay"><i data-i="check"></i>Me pagaron · reiniciar</button>
@@ -208,6 +236,7 @@ main,header.top{transition:opacity .18s}html.boot main,html.boot header.top{opac
 <!-- Ajustes -->
 <dialog id="cfg" class="no-print"><div class="row"><h3 style="font-size:1rem">Ajustes y respaldo</h3><button class="ib" data-act="close-cfg" aria-label="Cerrar"><i data-i="x"></i></button></div>
   <div class="two"><div><label class="l" for="c-full">Día completo ($)</label><input id="c-full" inputmode="numeric"></div><div><label class="l" for="c-half">Medio día ($)</label><input id="c-half" inputmode="numeric"></div></div>
+  <label class="sw"><input type="checkbox" id="c-light">Modo claro</label>
   <label class="l">Respaldo de datos</label>
   <div class="two"><button class="btn alt" data-act="backup"><i data-i="down"></i>Exportar</button><button class="btn alt" data-act="import"><i data-i="up"></i>Importar</button></div>
   <input type="file" id="imp" accept="application/json" hidden>
@@ -305,8 +334,15 @@ const period=()=>Object.keys(work).filter(k=>!paid.has(k)&&active(work[k])).sort
 const earned=ks=>ks.reduce((s,k)=>s+(work[k].status==='FULL'?cfg.full:work[k].status==='HALF'?cfg.half:0),0);
 
 /* ---------- render ---------- */
-function render(){stats();calendar();pickStrip();notes();payments();$('#m-title').textContent=`${MONTHS[view.getMonth()]} ${view.getFullYear()}`;
+function render(){stats();chart();calendar();pickStrip();notes();payments();$('#m-title').textContent=`${MONTHS[view.getMonth()]} ${view.getFullYear()}`;
   $('#legend').innerHTML=`<span><i style="background:#10b981"></i>${kfmt(cfg.full)}</span><span><i style="background:#38bdf8"></i>${kfmt(cfg.half)}</span><span><i class="dot" style="display:inline-block;vertical-align:middle;margin-right:4px"></i>Nota o fotos</span><span style="opacity:.7">Atenuado = pagado</span>`}
+
+function chart(){const n=new Date(),vy=view.getFullYear(),vm=view.getMonth();const mon=(y,m)=>{let d=0,$v=0;const p=`${y}-${String(m+1).padStart(2,'0')}-`;for(const k in work)if(k.startsWith(p)){const s=work[k].status;if(s==='FULL'){d++;$v+=cfg.full}else if(s==='HALF'){d+=.5;$v+=cfg.half}}return{d,$v}};
+  const cm=mon(vy,vm);$('#t-ml').textContent=`${MONTHS[vm]} ${vy}`;$('#t-m').textContent=money(cm.$v);$('#t-md').textContent=`${String(cm.d).replace('.',',')} días eq.`;
+  const ks=period();$('#t-p').textContent=money(earned(ks));$('#t-pd').textContent=ks.length?`desde ${short(ks[0])}`:'sin días pendientes';
+  const arr=[];for(let i=5;i>=0;i--){const d=new Date(vy,vm-i,1);arr.push({y:d.getFullYear(),m:d.getMonth(),...mon(d.getFullYear(),d.getMonth())})}
+  const mx=Math.max(1,...arr.map(a=>a.d));
+  $('#bars').innerHTML=arr.map(a=>`<div class="bar${a.y===n.getFullYear()&&a.m===n.getMonth()?' cur':''}" title="${MONTHS[a.m]}: ${a.d} días · ${money(a.$v)}"><b>${String(a.d).replace('.',',')}</b><i style="height:${Math.round(a.d/mx*80)}%"></i><span>${MONTHS[a.m].slice(0,3)}</span></div>`).join('')}
 
 function stats(){const ks=period();let f=0,h=0,n=0,p=0;
   ks.forEach(k=>{const e=work[k];if(e.status==='FULL')f++;if(e.status==='HALF')h++;if(e.note.trim())n++;p+=e.photos.length});
@@ -455,7 +491,8 @@ function applyData(o){work={};for(const d in o.work)work[d]=norm(o.work[d]);pays
 const SB='latam_supabase_v1';const SB_URL='https://svwppyiycxihbhmgbfdu.supabase.co',SB_KEY='sb_publishable_RYs39Z9d5r5CGneufDl8hg_xwWZGQ6K';let sb={url:SB_URL,anon:SB_KEY,auto:true,on:true,sync:null},sbT;
 const sbOn=()=>!!(sb.url&&sb.anon&&sb.on);const ROW='principal';
 const sbSave=()=>{try{localStorage.setItem(SB,JSON.stringify(sb))}catch{}};
-function queue(){if(sb.auto&&sbOn()){clearTimeout(sbT);sbPending=true;sbEdits++;sbT=setTimeout(()=>sbSync(),400)}}
+const dot=c=>{const d=$('#sdot');if(!d)return;d.className='sdot '+c;d.title=c==='ok'?'Sincronizado':c==='wait'?'Guardando…':'Sin conexión con la nube'};
+function queue(){if(sb.auto&&sbOn()){dot('wait');clearTimeout(sbT);sbPending=true;sbEdits++;sbT=setTimeout(()=>sbSync(),400)}}
 async function sbFetch(path,opt={}){
   const h={apikey:sb.anon,'Content-Type':'application/json',...(opt.headers||{})};
   if(!sb.anon.startsWith('sb_'))h.Authorization='Bearer '+sb.anon;
@@ -466,12 +503,35 @@ async function sbAuth(){
   sb={...sb,url,anon,on:true,auto:true};
   try{const row=await sbGet();sbSave();cloudPaint();toast('Conectado a Supabase');sbSync()}
   catch(e){sb.on=false;sbSave();cloudPaint();toast('Supabase: '+e.message,'#fb7185')}}
+
+/* ---------- fotos: cada una en su propia fila de dias_trabajados (la fila principal queda liviana) ---------- */
+const PHP='ph:',PHU='latam_ph_up_v1';
+const hsh=s=>{let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return(h2>>>0).toString(36)+(h1>>>0).toString(36)+s.length.toString(36)};
+const phH=new Map();const ph2h=s=>{let h=phH.get(s);if(!h){h=hsh(s);phH.set(s,h)}return h};
+const isRef=p=>typeof p==='string'&&p.startsWith(PHP);const isImg=p=>typeof p==='string'&&p.startsWith('data:');
+const toRef=w=>{const o={};for(const k in (w||{})){const e=norm(w[k]);o[k]={...e,photos:e.photos.map(p=>isImg(p)?PHP+ph2h(p):p)}}return o};
+const payMap=(ps,f)=>(ps||[]).map(p=>p&&Array.isArray(p.entries)?{...p,entries:p.entries.map(e=>e&&Array.isArray(e.photos)?{...e,photos:e.photos.map(f)}:e)}:p);
+const payPh=ps=>(ps||[]).flatMap(p=>p&&Array.isArray(p.entries)?p.entries.flatMap(e=>e&&Array.isArray(e.photos)?e.photos:[]):[]);
+const allPh=d=>[...Object.values((d&&d.work)||{}).flatMap(e=>norm(e).photos),...payPh(d&&d.pays)];
+const refData=d=>({work:toRef(d.work),pays:payMap(d.pays,p=>isImg(p)?PHP+ph2h(p):p),cfg:d.cfg||cfg});
+let phUp=new Set();try{phUp=new Set(JSON.parse(localStorage.getItem(PHU)||'[]'))}catch{}
+async function phUpload(d){const todo=[],seen=new Set();
+  for(const p of allPh(d))if(isImg(p)){const h=ph2h(p);if(!phUp.has(h)&&!seen.has(h)){seen.add(h);todo.push({h,p})}}
+  for(let i=0;i<todo.length;i+=3){const b=todo.slice(i,i+3),at=new Date().toISOString();
+    const r=await sbFetch('/rest/v1/dias_trabajados?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(b.map(t=>({id:'foto_'+t.h,data:{img:t.p},updated_at:at})))});
+    if(!r.ok)throw new Error(r.status);b.forEach(t=>phUp.add(t.h));try{localStorage.setItem(PHU,JSON.stringify([...phUp]))}catch{}}}
+async function phResolve(d,extra){const loc=new Map();
+  for(const src of [{work,pays},extra||{}])for(const p of allPh(src))if(isImg(p))loc.set(ph2h(p),p);
+  const need=[];for(const p of allPh(d))if(isRef(p)&&!loc.has(p.slice(3))&&!need.includes(p.slice(3)))need.push(p.slice(3));
+  for(let i=0;i<need.length;i+=8){const r=await sbFetch('/rest/v1/dias_trabajados?select=id,data&id=in.('+need.slice(i,i+8).map(h=>'foto_'+h).join(',')+')'),j=await r.json();if(!r.ok)throw new Error(j.message||r.status);
+    j.forEach(x=>{const h=x.id.slice(5);if(x.data&&x.data.img){loc.set(h,x.data.img);phH.set(x.data.img,h);phUp.add(h)}})}
+  const f=p=>isRef(p)?(loc.get(p.slice(3))||p):p;const o={};for(const k in (d.work||{})){const e=norm(d.work[k]);o[k]={...e,photos:e.photos.map(f)}}return{...d,work:o,pays:payMap(d.pays,f)}}
 async function sbPush(silent){
   if(!sbOn())return;const at=new Date().toISOString();
-  try{const r=await sbFetch('/rest/v1/dias_trabajados?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id:ROW,data:{work,pays,cfg},updated_at:at})});
+  try{dot('wait');await phUpload({work,pays});const r=await sbFetch('/rest/v1/dias_trabajados?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id:ROW,data:refData({work,pays,cfg}),updated_at:at})});
     if(!r.ok)throw new Error((await r.json().catch(()=>({}))).message||r.status);
-    sbPending=false;sb.sync=at;sbSave();cloudPaint();if(!silent)toast('Subido a la nube')}
-  catch(e){sbPending=false;if(!silent)toast('No se pudo subir: '+e.message,'#fb7185')}}
+    sbPending=false;sb.sync=at;sbSave();cloudPaint();dot('ok');if(!silent)toast('Subido a la nube')}
+  catch(e){sbPending=false;dot('err');if(!silent)toast('No se pudo subir: '+e.message,'#fb7185')}}
 async function sbGet(){const r=await sbFetch('/rest/v1/dias_trabajados?select=data,updated_at&id=eq.'+ROW),j=await r.json();if(!r.ok)throw new Error(j.message||r.status);return j[0]}
 let sbPending=false;const sbBusy=()=>sbPending;
 /* ---------- sincronización con fusión (3 vías): junta cambios de ambos lados ---------- */
@@ -491,17 +551,19 @@ function mergeAll(L,B,R){B=B||{work:{},pays:[],cfg:R.cfg||{}};
   const pays=Object.values(pm).sort((a,b)=>String(a.paidAt||'').localeCompare(String(b.paidAt||'')));
   const cfg=J(L.cfg)!==J(B.cfg)?L.cfg:R.cfg;return{work,pays,cfg}}
 async function sbSync(){if(sbLock)return sbLock;let e0;sbLock=(async()=>{try{
-  clearTimeout(sbT);const row=await sbGet();e0=sbEdits;const L={work,pays,cfg};
-  if(!row){await sbPushData(L);baseSave(L);return}
-  const B=await baseLoad();const R=row.data||{};
-  const M=mergeAll(L,B,{work:R.work||{},pays:R.pays||[],cfg:R.cfg||cfg});
+  clearTimeout(sbT);const row=await sbGet();e0=sbEdits;const L0={work,pays,cfg};
+  await phUpload(L0);const L=refData(L0);
+  if(!row){await sbPushData(L);baseSave(L);dot('ok');return}
+  const B0=await baseLoad();const B=B0?refData(B0):null;const R=row.data||{};
+  await phUpload(R);
+  const M=mergeAll(L,B,refData(R));
   const srt=a=>[...(a||[])].sort((x,y)=>String(x.paidAt||'').localeCompare(String(y.paidAt||''))||String(x.id).localeCompare(String(y.id)));
   const nz=d=>J({work:d.work,pays:srt(d.pays),cfg:d.cfg});
   const chL=nz(M)!==nz(L),chR=nz(M)!==nz({work:R.work||{},pays:R.pays||[],cfg:R.cfg||cfg});
-  if(chL){applyData(M);clearTimeout(sbT);sbEdits=e0;toast('Actualizado desde la nube')}
+  if(chL){applyData(await phResolve(M,R));clearTimeout(sbT);sbEdits=e0;toast('Actualizado desde la nube')}
   if(chR)await sbPushData(M);else{sb.sync=row.updated_at;sbSave()}
-  baseSave(JSON.parse(J(M)));sbPending=false;cloudPaint()
-}catch(e){setTimeout(sbSync,3000)}finally{sbLock=null;if(e0!==undefined&&sbEdits!==e0){sbPending=true;setTimeout(sbSync,300)}}})();return sbLock}
+  baseSave(JSON.parse(J(M)));sbPending=false;cloudPaint();dot('ok')
+}catch(e){dot('err');setTimeout(sbSync,3000)}finally{sbLock=null;if(e0!==undefined&&sbEdits!==e0){sbPending=true;setTimeout(sbSync,300)}}})();return sbLock}
 async function sbPushData(d){const at=new Date().toISOString();
   const r=await sbFetch('/rest/v1/dias_trabajados?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id:ROW,data:d,updated_at:at})});
   if(!r.ok)throw new Error(r.status);sb.sync=at;sbSave()}
@@ -510,7 +572,7 @@ async function sbPull(auto){
   try{const row=await sbGet();if(!row)return auto||toast('Aún no hay datos en la nube','#fbbf24');
     if(auto&&(sbPending||!(new Date(row.updated_at)>new Date(sb.sync||0))))return;
     if(!auto&&!await ask({title:'¿Descargar de la nube?',text:'Reemplazará los datos de este dispositivo.',ok:'Descargar',danger:true}))return;
-    applyData(row.data);clearTimeout(sbT);sbPending=false;sb.sync=row.updated_at;sbSave();cloudPaint();toast(auto?'Actualizado desde la nube':'Datos descargados')}
+    {const d=row.data||{};applyData(await phResolve(d,d))}clearTimeout(sbT);sbPending=false;sb.sync=row.updated_at;sbSave();cloudPaint();toast(auto?'Actualizado desde la nube':'Datos descargados')}
   catch(e){if(!auto)toast('No se pudo descargar: '+e.message,'#fb7185')}}
 function cloudPaint(){const on=sbOn();$('#sb-form').hidden=on;$('#sb-on').hidden=!on;
   $('#sb-url').value=sb.url;$('#sb-key').value=sb.anon;$('#sb-auto').checked=!!sb.auto;
@@ -524,6 +586,7 @@ $('#imp').addEventListener('change',async ev=>{
     applyData(o);$('#cfg').close();toast('Respaldo restaurado')}
   catch{toast('Archivo de respaldo no válido','#fb7185')}});
 
+$('#c-light').addEventListener('change',e=>{document.documentElement.classList.toggle('light',e.target.checked);try{localStorage.setItem('latam_light_v1',e.target.checked?'1':'0')}catch{}});
 ['full','half'].forEach(t=>$('#c-'+t).addEventListener('change',e=>{const v=digits(e.target.value);if(v>0){cfg[t]=v;wr(SET,cfg);render()}e.target.value=cfg[t]}));
 
 /* ---------- cambio de mes (botones y arrastre) ---------- */
@@ -535,7 +598,7 @@ cw.addEventListener('pointerup',e=>{const dx=e.clientX-sx,dy=e.clientY-sy;if(Mat
 /* ---------- eventos (delegación) ---------- */
 const A={
   today,print:()=>print(),'share-wa':shareWhatsApp,pay:closePeriod,hist:()=>$('#hist').showModal(),nlog:()=>$('#nlog').showModal(),'close-nlog':()=>$('#nlog').close(),'close-hist':()=>$('#hist').close(),
-  settings:()=>{$('#c-full').value=cfg.full;$('#c-half').value=cfg.half;$('#cfg').showModal()},
+  settings:()=>{$('#c-light').checked=document.documentElement.classList.contains('light');$('#c-full').value=cfg.full;$('#c-half').value=cfg.half;$('#cfg').showModal()},
   'close-cfg':()=>$('#cfg').close(),backup:()=>download(`respaldo-trabajo-${new Date().toISOString().slice(0,10)}.json`,{work,pays,cfg}),
   import:()=>$('#imp').click(),'clear-month':clearMonth,shrink:shrinkAll,
   prev:()=>go(-1),next:()=>go(1),
