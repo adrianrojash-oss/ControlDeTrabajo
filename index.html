@@ -504,7 +504,7 @@ async function sbAuth(){
   try{const row=await sbGet();sbSave();cloudPaint();toast('Conectado a Supabase');sbSync()}
   catch(e){sb.on=false;sbSave();cloudPaint();toast('Supabase: '+e.message,'#fb7185')}}
 
-/* ---------- fotos: cada una en su propia fila de dias_trabajados (la fila principal queda liviana) ---------- */
+/* ---------- fotos: se guardan como imágenes en Supabase Storage (carpeta fotos-trabajo); la tabla solo guarda la referencia ---------- */
 const PHP='ph:',PHU='latam_ph_up_v1';
 const hsh=s=>{let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return(h2>>>0).toString(36)+(h1>>>0).toString(36)+s.length.toString(36)};
 const phH=new Map();const ph2h=s=>{let h=phH.get(s);if(!h){h=hsh(s);phH.set(s,h)}return h};
@@ -515,16 +515,22 @@ const payPh=ps=>(ps||[]).flatMap(p=>p&&Array.isArray(p.entries)?p.entries.flatMa
 const allPh=d=>[...Object.values((d&&d.work)||{}).flatMap(e=>norm(e).photos),...payPh(d&&d.pays)];
 const refData=d=>({work:toRef(d.work),pays:payMap(d.pays,p=>isImg(p)?PHP+ph2h(p):p),cfg:d.cfg||cfg});
 let phUp=new Set();try{phUp=new Set(JSON.parse(localStorage.getItem(PHU)||'[]'))}catch{}
-async function phUpload(d){const todo=[],seen=new Set();
-  for(const p of allPh(d))if(isImg(p)){const h=ph2h(p);if(!phUp.has(h)&&!seen.has(h)){seen.add(h);todo.push({h,p})}}
-  for(let i=0;i<todo.length;i+=3){const b=todo.slice(i,i+3),at=new Date().toISOString();
-    const r=await sbFetch('/rest/v1/dias_trabajados?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(b.map(t=>({id:'foto_'+t.h,data:{img:t.p},updated_at:at})))});
-    if(!r.ok)throw new Error(r.status);b.forEach(t=>phUp.add(t.h));try{localStorage.setItem(PHU,JSON.stringify([...phUp]))}catch{}}}
+const BK='fotos-trabajo',PHS='latam_ph_st_v1';let phSt=new Set();try{phSt=new Set(JSON.parse(localStorage.getItem(PHS)||'[]'))}catch{}
+const phUrl=h=>sb.url+'/storage/v1/object/public/'+BK+'/'+h+'.jpg';
+const toBlob=async p=>(await fetch(p)).blob();
+const toDataUrl=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)});
+async function phUpload(d){const todo=[],seen=new Set(); // sube cada foto nueva como imagen al Storage (carpeta fotos-trabajo)
+  for(const p of allPh(d))if(isImg(p)){const h=ph2h(p);if(!phSt.has(h)&&!seen.has(h)){seen.add(h);todo.push({h,p})}}
+  for(const t of todo){const blob=await toBlob(t.p);const hd={apikey:sb.anon,'Content-Type':blob.type||'image/jpeg','Cache-Control':'31536000'};if(!sb.anon.startsWith('sb_'))hd.Authorization='Bearer '+sb.anon;
+    const r=await fetch(sb.url+'/storage/v1/object/'+BK+'/'+t.h+'.jpg',{method:'POST',headers:hd,body:blob});
+    if(!r.ok){const tx=await r.text().catch(()=>'');if(!/exist|duplicate|409/i.test(tx)&&r.status!==409)throw new Error(r.status)}
+    phSt.add(t.h);try{localStorage.setItem(PHS,JSON.stringify([...phSt]))}catch{}}}
 async function phResolve(d,extra){const loc=new Map();
   for(const src of [{work,pays},extra||{}])for(const p of allPh(src))if(isImg(p))loc.set(ph2h(p),p);
   const need=[];for(const p of allPh(d))if(isRef(p)&&!loc.has(p.slice(3))&&!need.includes(p.slice(3)))need.push(p.slice(3));
-  for(let i=0;i<need.length;i+=8){const r=await sbFetch('/rest/v1/dias_trabajados?select=id,data&id=in.('+need.slice(i,i+8).map(h=>'foto_'+h).join(',')+')'),j=await r.json();if(!r.ok)throw new Error(j.message||r.status);
-    j.forEach(x=>{const h=x.id.slice(5);if(x.data&&x.data.img){loc.set(h,x.data.img);phH.set(x.data.img,h);phUp.add(h)}})}
+  const miss=[];for(let i=0;i<need.length;i+=4)await Promise.all(need.slice(i,i+4).map(async h=>{try{const r=await fetch(phUrl(h));if(!r.ok)throw 0;const u=await toDataUrl(await r.blob());loc.set(h,u);phH.set(u,h);phSt.add(h)}catch{miss.push(h)}}));
+  for(let i=0;i<miss.length;i+=8){const r=await sbFetch('/rest/v1/dias_trabajados?select=id,data&id=in.('+miss.slice(i,i+8).map(h=>'foto_'+h).join(',')+')'),j=await r.json();if(!r.ok)throw new Error(j.message||r.status);
+    j.forEach(x=>{const h=x.id.slice(5);if(x.data&&x.data.img){loc.set(h,x.data.img);phH.set(x.data.img,h)}})}
   const f=p=>isRef(p)?(loc.get(p.slice(3))||p):p;const o={};for(const k in (d.work||{})){const e=norm(d.work[k]);o[k]={...e,photos:e.photos.map(f)}}return{...d,work:o,pays:payMap(d.pays,f)}}
 async function sbPush(silent){
   if(!sbOn())return;const at=new Date().toISOString();
