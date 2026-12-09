@@ -243,14 +243,14 @@ dialog.zoom p{text-align:center;margin-top:.6rem;font-size:.75rem}
     <button class="btn alt" style="margin-top:.8rem;color:#fda4af" data-act="sb-out">Desconectar</button>
   </div>
   <details style="margin-top:1rem"><summary><b style="font-size:.8rem">1ª vez: SQL para crear la tabla</b></summary>
-    <pre id="sb-sql" style="margin:.6rem 0;font-size:.68rem;white-space:pre-wrap;color:#cbd5e1;user-select:all">create table if not exists public.tracker_data (
+    <pre id="sb-sql" style="margin:.6rem 0;font-size:.68rem;white-space:pre-wrap;color:#cbd5e1;user-select:all">create table if not exists public.dias_trabajados (
   user_id uuid primary key default auth.uid()
     references auth.users(id) on delete cascade,
   data jsonb not null,
   updated_at timestamptz not null default now()
 );
-alter table public.tracker_data enable row level security;
-create policy "own data" on public.tracker_data
+alter table public.dias_trabajados enable row level security;
+create policy "own data" on public.dias_trabajados
   for all using (auth.uid() = user_id)
   with check (auth.uid() = user_id);</pre>
     <button class="btn alt" style="padding:.5rem" data-act="sb-copy">Copiar SQL</button>
@@ -453,7 +453,7 @@ function applyData(o){work={};for(const d in o.work)work[d]=norm(o.work[d]);pays
   saveWork();wr(PAY,pays);wr(SET,cfg);syncPaid();picked=null;render()}
 
 /* ---------- Supabase (REST, sin librerías) ---------- */
-const SB='latam_supabase_v1';let sb={url:'',anon:'',auto:false,at:null,rt:null,uid:null,email:'',sync:null},sbT;
+const SB='latam_supabase_v1';const SB_URL='https://svwppyiycxihbhmgbfdu.supabase.co',SB_KEY='sb_publishable_RYs39Z9d5r5CGneufDl8hg_xwWZGQ6K';let sb={url:SB_URL,anon:SB_KEY,auto:true,at:null,rt:null,uid:null,email:'',sync:null},sbT;
 const sbOn=()=>sb.url&&sb.anon&&sb.at&&sb.uid;
 const sbSave=()=>{try{localStorage.setItem(SB,JSON.stringify(sb))}catch{}};
 function queue(){if(sb.auto&&sbOn()){clearTimeout(sbT);sbT=setTimeout(()=>sbPush(true),2500)}}
@@ -470,15 +470,15 @@ async function sbAuth(signup){
   try{const r=await sbFetch(signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password:pass})}),j=await r.json();
     if(!r.ok)throw new Error(j.msg||j.error_description||j.message||r.status);
     if(!j.access_token){sbSave();return toast('Cuenta creada. Confirma tu correo y luego inicia sesión','#fbbf24')}
-    sb={...sb,at:j.access_token,rt:j.refresh_token,uid:j.user.id,email};sbSave();$('#sb-pass').value='';cloudPaint();toast('Conectado a Supabase')}
+    sb={...sb,at:j.access_token,rt:j.refresh_token,uid:j.user.id,email};sbSave();$('#sb-pass').value='';cloudPaint();toast('Conectado a Supabase');sb.auto=true;sbSave();sbGet().then(r=>r?sbPull(true):sbPush(true)).catch(()=>{})}
   catch(e){sbSave();toast('Supabase: '+e.message,'#fb7185')}}
 async function sbPush(silent){
   if(!sbOn())return;const at=new Date().toISOString();
-  try{const r=await sbFetch('/rest/v1/tracker_data?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:sb.uid,data:{work,pays,cfg},updated_at:at})});
+  try{const r=await sbFetch('/rest/v1/dias_trabajados?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:sb.uid,data:{work,pays,cfg},updated_at:at})});
     if(!r.ok)throw new Error((await r.json().catch(()=>({}))).message||r.status);
     sb.sync=at;sbSave();cloudPaint();if(!silent)toast('Subido a la nube')}
   catch(e){toast('No se pudo subir: '+e.message,'#fb7185')}}
-async function sbGet(){const r=await sbFetch('/rest/v1/tracker_data?select=data,updated_at&limit=1'),j=await r.json();if(!r.ok)throw new Error(j.message||r.status);return j[0]}
+async function sbGet(){const r=await sbFetch('/rest/v1/dias_trabajados?select=data,updated_at&limit=1'),j=await r.json();if(!r.ok)throw new Error(j.message||r.status);return j[0]}
 async function sbPull(auto){
   try{const row=await sbGet();if(!row)return auto||toast('Aún no hay datos en la nube','#fbbf24');
     if(auto&&!(row.updated_at>(sb.sync||'')))return;
@@ -540,7 +540,7 @@ document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=ic(e.dataset.i));
       try{const v=JSON.parse(s);await idbPut(k,v);mem.set(k,v);localStorage.removeItem(k)}catch{}}
     navigator.storage?.persist?.();
   }catch{idb=null}
-  load();Object.assign(sb,rd(SB,{}));render();
+  load();Object.assign(sb,rd(SB,{}));if(!sb.url)sb.url=SB_URL;if(!sb.anon)sb.anon=SB_KEY;if(!sb.uid)sb.auto=true;render();
   if(sbOn()&&sb.auto)sbPull(true);
 })();
 </script>
