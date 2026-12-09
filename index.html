@@ -473,9 +473,9 @@ async function sbPush(silent){
 async function sbGet(){const r=await sbFetch('/rest/v1/dias_trabajados?select=data,updated_at&id=eq.'+ROW),j=await r.json();if(!r.ok)throw new Error(j.message||r.status);return j[0]}
 async function sbPull(auto){
   try{const row=await sbGet();if(!row)return auto||toast('Aún no hay datos en la nube','#fbbf24');
-    if(auto&&!(row.updated_at>(sb.sync||'')))return;
-    if(!await ask({title:auto?'La nube tiene datos más nuevos':'¿Descargar de la nube?',text:'Reemplazará los datos de este dispositivo.',ok:'Descargar',danger:true}))return;
-    applyData(row.data);sb.sync=row.updated_at;sbSave();cloudPaint();toast('Datos descargados')}
+    if(auto&&!(new Date(row.updated_at)>new Date(sb.sync||0)))return;
+    if(!auto&&!await ask({title:'¿Descargar de la nube?',text:'Reemplazará los datos de este dispositivo.',ok:'Descargar',danger:true}))return;
+    applyData(row.data);clearTimeout(sbT);sb.sync=row.updated_at;sbSave();cloudPaint();toast(auto?'Actualizado desde la nube':'Datos descargados')}
   catch(e){toast('No se pudo descargar: '+e.message,'#fb7185')}}
 function cloudPaint(){const on=sbOn();$('#sb-form').hidden=on;$('#sb-on').hidden=!on;
   $('#sb-url').value=sb.url;$('#sb-key').value=sb.anon;$('#sb-auto').checked=!!sb.auto;
